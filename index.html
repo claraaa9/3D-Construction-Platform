@@ -1,0 +1,328 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>3D Construction Platform</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="topbar">
+        <div class="brand-block">
+          <span class="brand-mark" aria-hidden="true">3D</span>
+          <div>
+            <h1>三维建模平台</h1>
+            <p>上传图片、视频或文字，选择方法，生成并保存 3D 模型。</p>
+          </div>
+        </div>
+        <div class="top-actions" aria-label="Project status">
+          <div class="status-chip">
+            <span>Local</span>
+            <strong>Product v0.20</strong>
+          </div>
+          <button id="exportProjectButton" class="project-action-button" type="button" title="导出项目 JSON">导出</button>
+          <button id="importProjectButton" class="project-action-button" type="button" title="导入项目 JSON">导入</button>
+          <input id="importProjectInput" class="sr-only" type="file" accept="application/json,.json" />
+          <button id="resetButton" class="icon-button" type="button" title="重置当前配置">
+            <span aria-hidden="true">R</span>
+            <span class="sr-only">重置当前配置</span>
+          </button>
+        </div>
+      </header>
+
+      <main class="workspace">
+        <nav class="method-rail" aria-label="建模方式">
+          <button class="method-tab is-active" type="button" data-method="scan" title="传统拍照扫描重建">
+            <span class="method-code">PS</span>
+            <span>
+              <strong>拍照扫描</strong>
+              <small>像素深度与位姿</small>
+            </span>
+          </button>
+          <button class="method-tab" type="button" data-method="gaussian" title="3D Gaussian Splatting">
+            <span class="method-code">GS</span>
+            <span>
+              <strong>3D Gaussian</strong>
+              <small>高斯点云渲染</small>
+            </span>
+          </button>
+          <button class="method-tab" type="button" data-method="image3d" title="AI 图像或文字转三维模型">
+            <span class="method-code">AI</span>
+            <span>
+              <strong>AI 图/文转 3D</strong>
+              <small>图片或提示词生成</small>
+            </span>
+          </button>
+          <button class="method-tab" type="button" data-method="optimize" title="已有模型处理">
+            <span class="method-code">FX</span>
+            <span>
+              <strong>已有模型处理</strong>
+              <small>清理、压缩、导出</small>
+            </span>
+          </button>
+        </nav>
+
+        <section class="main-panel" aria-labelledby="methodTitle">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">Create Model</p>
+              <h2 id="methodTitle">传统拍照扫描重建</h2>
+            </div>
+            <p id="methodLead">
+              上传多视角照片，估计拍摄位置与深度，再生成点云、网格和贴图。
+            </p>
+          </div>
+
+          <form class="intake-grid" id="intakeForm">
+            <label class="field">
+              <span>输入类型</span>
+              <select id="sourceType" name="sourceType"></select>
+            </label>
+            <label class="field">
+              <span>目标输出</span>
+              <select id="targetOutput" name="targetOutput">
+                <option value="web">Web 预览 glTF/GLB</option>
+                <option value="print">高精度打印 OBJ/STL</option>
+                <option value="scan">点云 PLY/LAS</option>
+                <option value="splat">Splat/实时渲染</option>
+              </select>
+            </label>
+            <label class="field range-field">
+              <span>照片/视角数量 <strong id="photoCountValue">80</strong></span>
+              <input id="photoCount" name="photoCount" type="range" min="1" max="240" value="80" />
+            </label>
+            <label class="field range-field">
+              <span>视角重叠度 <strong id="overlapValue">72%</strong></span>
+              <input id="overlap" name="overlap" type="range" min="20" max="95" value="72" />
+            </label>
+            <label class="field range-field">
+              <span>GPU 显存 <strong id="gpuValue">12GB</strong></span>
+              <input id="gpuMemory" name="gpuMemory" type="range" min="2" max="48" value="12" />
+            </label>
+            <label class="field range-field">
+              <span>质量目标 <strong id="qualityValue">78%</strong></span>
+              <input id="qualityTarget" name="qualityTarget" type="range" min="40" max="98" value="78" />
+            </label>
+            <label class="field">
+              <span>生成模式</span>
+              <select id="generationMode" name="generationMode">
+                <option value="draft">快速草稿</option>
+                <option value="balanced">平衡质量</option>
+                <option value="detail">细节优先（较慢）</option>
+                <option value="texture">贴图优先（需 CUDA 纹理服务）</option>
+              </select>
+            </label>
+            <label class="field brief-field">
+              <span>文字提示或生成说明 <strong id="briefValue">0/700</strong></span>
+              <textarea id="generationBrief" name="generationBrief" maxlength="700" rows="4" placeholder="例如：白色陶瓷茶壶，圆润壶身，木质手柄，生成可网页预览的 3D 模型"></textarea>
+            </label>
+          </form>
+
+          <section class="asset-manifest-panel input-assets-panel" aria-labelledby="assetManifestTitle">
+            <div class="pipeline-header">
+              <div>
+                <p class="eyebrow">Input</p>
+                <h3 id="assetManifestTitle">上传素材</h3>
+              </div>
+              <span id="assetManifestStatus" class="readiness-badge">等待素材</span>
+            </div>
+            <div class="upload-actions">
+              <button id="assetUploadButton" class="secondary-button" type="button">选择文件</button>
+              <button id="importGraphdecoButton" class="secondary-button" type="button" hidden>导入 GraphDECO</button>
+              <button id="importGraphdecoPathButton" class="secondary-button" type="button" hidden>路径导入</button>
+              <input id="assetUploadInput" class="sr-only" type="file" multiple accept=".png,.jpg,.jpeg,.webp,.mp4,.mov,.webm,.glb,.gltf,.obj,.stl,.ply,.splat,.json,.md,.txt" />
+              <span id="assetUploadStatus" class="storage-status">还没有上传素材</span>
+            </div>
+            <div id="uploadedAssetList" class="uploaded-asset-list" aria-live="polite"></div>
+            <div id="assetManifestSummary" class="asset-manifest-summary" hidden></div>
+            <div id="sampleAssetList" class="sample-asset-list" aria-live="polite" hidden></div>
+          </section>
+
+          <section class="route-advisor-panel" aria-labelledby="routeAdvisorTitle" hidden>
+            <div class="pipeline-header">
+              <div>
+                <p class="eyebrow">Route Advisor</p>
+                <h3 id="routeAdvisorTitle">方法比较与路线推荐</h3>
+              </div>
+              <span id="routeAdvisorStatus" class="readiness-badge">推荐</span>
+            </div>
+            <div id="routeAdvisorSummary" class="route-advisor-summary"></div>
+            <div id="methodComparisonGrid" class="method-comparison-grid" aria-live="polite"></div>
+          </section>
+
+          <section class="asset-input-panel" aria-labelledby="assetInputTitle" hidden>
+            <div class="pipeline-header">
+              <div>
+                <p class="eyebrow">AssetInput</p>
+                <h3 id="assetInputTitle">输入资产与后端交接</h3>
+              </div>
+              <span id="handoffStatus" class="readiness-badge">Draft</span>
+            </div>
+            <div id="assetInputList" class="asset-input-list"></div>
+            <div id="backendHandoff" class="backend-handoff"></div>
+          </section>
+
+          <section class="architecture-panel" aria-labelledby="architectureTitle" hidden>
+            <div class="pipeline-header">
+              <div>
+                <p class="eyebrow">Platform Bridge</p>
+                <h3 id="architectureTitle">前端、工具链、后端与演示查看器</h3>
+              </div>
+              <span id="architectureStatus" class="storage-status">toolchain draft</span>
+            </div>
+            <div id="architectureFlow" class="architecture-flow"></div>
+            <div id="toolchainList" class="toolchain-list"></div>
+            <div id="viewerBridge" class="viewer-bridge"></div>
+          </section>
+
+          <section class="orchestration-panel" aria-labelledby="orchestrationTitle" hidden>
+            <div class="pipeline-header">
+              <div>
+                <p class="eyebrow">Worker Orchestration</p>
+                <h3 id="orchestrationTitle">后端任务编排</h3>
+              </div>
+              <span id="orchestrationStatus" class="storage-status">queue draft</span>
+            </div>
+            <div id="workerRouteList" class="worker-route-list"></div>
+            <pre id="apiPayloadPreview" class="api-payload-preview" aria-label="API payload preview"></pre>
+          </section>
+
+          <section class="platform-api-panel" aria-labelledby="platformApiTitle" hidden>
+            <div class="pipeline-header">
+              <div>
+                <p class="eyebrow">Platform API</p>
+                <h3 id="platformApiTitle">本地后端同步</h3>
+              </div>
+              <span id="apiSyncStatus" class="storage-status">local only</span>
+            </div>
+            <div id="apiSyncSummary" class="api-sync-summary"></div>
+            <div class="api-sync-actions">
+              <button id="syncApiButton" class="secondary-button" type="button">同步到 API</button>
+              <button id="pullApiButton" class="secondary-button" type="button">从 API 拉取</button>
+            </div>
+          </section>
+
+          <div class="decision-strip">
+            <div>
+              <span class="strip-label">生成任务</span>
+              <strong id="recommendation">先完成照片覆盖检查，再运行位姿估计。</strong>
+            </div>
+            <div class="decision-actions">
+              <button id="startRunButton" class="primary-button" type="button">生成 3D 模型</button>
+              <button id="copyPlanButton" class="secondary-button" type="button">复制当前配置</button>
+            </div>
+          </div>
+
+          <div class="pipeline-header" hidden>
+            <h3>生成步骤</h3>
+            <div class="pipeline-mode" role="tablist" aria-label="流程视图">
+              <button class="mode-button is-active" type="button" data-density="compact">紧凑</button>
+              <button class="mode-button" type="button" data-density="detailed">详细</button>
+            </div>
+          </div>
+          <ol id="pipelineSteps" class="pipeline-steps" aria-live="polite" hidden></ol>
+
+          <section class="run-console" aria-labelledby="runConsoleTitle">
+            <div class="pipeline-header run-console-header">
+              <div>
+                <p class="eyebrow">Generate</p>
+                <h3 id="runConsoleTitle">生成记录</h3>
+              </div>
+              <div class="run-actions">
+                <span id="storageStatus" class="storage-status">本地保存</span>
+                <button id="advanceQueueButton" class="secondary-button" type="button" hidden>推进队列</button>
+                <button id="executeAdapterButton" class="secondary-button" type="button" hidden>执行 Adapter</button>
+                <button id="failJobButton" class="secondary-button" type="button" hidden>模拟失败</button>
+                <button id="retryJobButton" class="secondary-button" type="button" hidden>重试失败</button>
+                <button id="clearRunsButton" class="secondary-button" type="button">清空运行</button>
+              </div>
+            </div>
+            <div id="runHistory" class="run-history"></div>
+            <div class="adapter-console" hidden>
+              <div class="adapter-console-header">
+                <div>
+                  <h4>Toolchain Adapter</h4>
+                  <small id="adapterConsoleHint">waiting for runtime</small>
+                </div>
+                <label class="adapter-picker" for="adapterSelect">
+                  <span>Adapter</span>
+                  <select id="adapterSelect"></select>
+                </label>
+              </div>
+              <div id="adapterPlan" class="adapter-plan"></div>
+              <div id="adapterResult" class="adapter-result"></div>
+            </div>
+            <div id="runOverview" class="run-overview"></div>
+            <ol id="stageRunList" class="stage-run-list" aria-live="polite" hidden></ol>
+            <div class="worker-job-panel" hidden>
+              <h4>WorkerJob</h4>
+              <ol id="workerJobList" class="worker-job-list" aria-live="polite"></ol>
+            </div>
+            <div class="event-log-panel" hidden>
+              <h4>EventLog</h4>
+              <ol id="eventLogList" class="event-log-list" aria-live="polite"></ol>
+            </div>
+            <div class="report-grid">
+              <div hidden>
+                <h4>AssetCheck</h4>
+                <div id="validationGateList" class="validation-gate-list"></div>
+              </div>
+              <div hidden>
+                <h4>AssetReport</h4>
+                <div id="validationReport" class="validation-report"></div>
+              </div>
+              <div>
+                <h4>已有资产</h4>
+                <ul id="artifactList" class="artifact-list"></ul>
+              </div>
+            </div>
+          </section>
+        </section>
+
+        <aside class="inspector" aria-label="三维建模状态面板">
+          <section class="viewer-panel" aria-labelledby="previewTitle">
+            <div class="viewer-heading">
+              <div>
+                <p class="eyebrow">Preview</p>
+                <h2 id="previewTitle">重建预览</h2>
+              </div>
+              <div class="viewer-tabs" role="tablist" aria-label="预览类型" hidden>
+                <button class="viewer-tab is-active" type="button" data-view="auto">预览</button>
+                <button class="viewer-tab" type="button" data-view="quality">状态</button>
+              </div>
+            </div>
+            <div id="previewStage" class="preview-stage">
+              <canvas id="previewCanvas" width="760" height="520" aria-label="建模流程预览"></canvas>
+              <canvas id="playcanvasPreview" width="760" height="520" aria-label="PlayCanvas 模型预览"></canvas>
+            </div>
+          </section>
+
+          <section class="metrics-panel" aria-labelledby="metricsTitle" hidden>
+            <div class="section-heading compact-heading">
+              <div>
+                <p class="eyebrow">Status</p>
+                <h2 id="metricsTitle">生成状态</h2>
+              </div>
+              <span id="readinessBadge" class="readiness-badge">Ready</span>
+            </div>
+            <div id="metricsGrid" class="metrics-grid"></div>
+          </section>
+
+          <section class="export-panel" aria-labelledby="exportTitle" hidden>
+            <div class="section-heading compact-heading">
+              <div>
+                <p class="eyebrow">Delivery</p>
+                <h2 id="exportTitle">导出说明</h2>
+              </div>
+            </div>
+            <ul id="exportChecklist" class="export-list"></ul>
+          </section>
+        </aside>
+      </main>
+    </div>
+
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+    <script src="app.js"></script>
+  </body>
+</html>

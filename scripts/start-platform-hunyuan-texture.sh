@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+
+NODE_BIN="${NODE_BIN:-/Users/lizitong/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/bin/node}"
+
+export HUNYUAN3D_API_URL="${HUNYUAN3D_API_URL:-http://127.0.0.1:8081}"
+export HUNYUAN3D_API_MODE="${HUNYUAN3D_API_MODE:-official-sync}"
+export HUNYUAN3D_OUTPUT_TYPE="glb"
+export HUNYUAN3D_ENABLE_TEXTURE="1"
+export HUNYUAN3D_FORCE_QUALITY="texture"
+export HUNYUAN3D_DEFAULT_QUALITY="texture"
+export HUNYUAN3D_NUM_INFERENCE_STEPS="${HUNYUAN3D_NUM_INFERENCE_STEPS:-50}"
+export HUNYUAN3D_OCTREE_RESOLUTION="${HUNYUAN3D_OCTREE_RESOLUTION:-380}"
+export HUNYUAN3D_GUIDANCE_SCALE="${HUNYUAN3D_GUIDANCE_SCALE:-5.0}"
+export HUNYUAN3D_NUM_CHUNKS="${HUNYUAN3D_NUM_CHUNKS:-20000}"
+export HUNYUAN3D_FACE_COUNT="${HUNYUAN3D_FACE_COUNT:-40000}"
+export HUNYUAN3D_TIMEOUT_MS="${HUNYUAN3D_TIMEOUT_MS:-3600000}"
+
+exec "$NODE_BIN" server/platform-api.mjs "${PORT:-8765}"

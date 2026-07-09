@@ -1,0 +1,2 @@
+*.patch -whitespace
+vendor/playcanvas/playcanvas.min.js -whitespace

@@ -1,0 +1,114 @@
+--- a/external/Hunyuan3D-2/api_server.py
++++ b/external/Hunyuan3D-2/api_server.py
+@@ -1,4 +1,6 @@
+ # Hunyuan 3D is licensed under the TENCENT HUNYUAN NON-COMMERCIAL LICENSE AGREEMENT
++# Modified by Platform-3D Construction: explicit texture capability reporting
++# and fail-fast handling were added for the platform adapter.
+ # except for the third-party components listed below.
+ # Hunyuan 3D does not impose any additional limitations beyond what is outlined
+ # in the repsective licenses of these third-party components.
+@@ -36,8 +38,7 @@
+ from fastapi.responses import JSONResponse, FileResponse
+ 
+ from hy3dgen.rembg import BackgroundRemover
+-from hy3dgen.shapegen import Hunyuan3DDiTFlowMatchingPipeline, FloaterRemover, DegenerateFaceRemover, FaceReducer, \
+-    MeshSimplifier
++from hy3dgen.shapegen import Hunyuan3DDiTFlowMatchingPipeline
+ from hy3dgen.texgen import Hunyuan3DPaintPipeline
+ from hy3dgen.text2image import HunyuanDiTPipeline
+ 
+@@ -153,6 +154,8 @@
+         self.model_path = model_path
+         self.worker_id = worker_id
+         self.device = device
++        self.enable_tex = enable_tex
++        self.pipeline_tex = None
+         logger.info(f"Loading the model {model_path} on worker {worker_id} ...")
+ 
+         self.rembg = BackgroundRemover()
+@@ -213,6 +216,13 @@
+             logger.info("--- %s seconds ---" % (time.time() - start_time))
+ 
+         if params.get('texture', False):
++            if self.pipeline_tex is None:
++                raise ValueError(
++                    "Texture generation was requested, but this Hunyuan3D service "
++                    "was started without --enable_tex. Start a CUDA texture worker "
++                    "or disable texture mode."
++                )
++            from hy3dgen.shapegen import FloaterRemover, DegenerateFaceRemover, FaceReducer
+             mesh = FloaterRemover()(mesh)
+             mesh = DegenerateFaceRemover()(mesh)
+             mesh = FaceReducer()(mesh, max_facenum=params.get('face_count', 40000))
+@@ -225,7 +235,8 @@
+             save_path = os.path.join(SAVE_DIR, f'{str(uid)}.{type}')
+             mesh.export(save_path)
+ 
+-        torch.cuda.empty_cache()
++        if torch.cuda.is_available():
++            torch.cuda.empty_cache()
+         return save_path, uid
+ 
+ 
+@@ -241,6 +252,20 @@
+ )
+ 
+ 
++@app.get("/health")
++async def health():
++    return {
++        "status": "ok",
++        "worker_id": worker.worker_id,
++        "device": worker.device,
++        "capabilities": {
++            "shape": True,
++            "texture": bool(worker.enable_tex and worker.pipeline_tex is not None),
++            "output_types": ["glb", "obj", "ply"],
++        },
++    }
++
++
+ @app.post("/generate")
+ async def generate(request: Request):
+     logger.info("Worker generating...")
+@@ -253,7 +278,7 @@
+         traceback.print_exc()
+         print("Caught ValueError:", e)
+         ret = {
+-            "text": server_error_msg,
++            "text": str(e),
+             "error_code": 1,
+         }
+         return JSONResponse(ret, status_code=404)
+--- a/external/Hunyuan3D-2/hy3dgen/shapegen/__init__.py
++++ b/external/Hunyuan3D-2/hy3dgen/shapegen/__init__.py
+@@ -13,5 +13,28 @@
+ # by Tencent in accordance with TENCENT HUNYUAN COMMUNITY LICENSE AGREEMENT.
+ 
+ from .pipelines import Hunyuan3DDiTPipeline, Hunyuan3DDiTFlowMatchingPipeline
+-from .postprocessors import FaceReducer, FloaterRemover, DegenerateFaceRemover, MeshSimplifier
+ from .preprocessors import ImageProcessorV2, IMAGE_PROCESSORS, DEFAULT_IMAGEPROCESSOR
++
++_POSTPROCESSOR_NAMES = {
++    "FaceReducer",
++    "FloaterRemover",
++    "DegenerateFaceRemover",
++    "MeshSimplifier",
++}
++
++
++def __getattr__(name):
++    if name in _POSTPROCESSOR_NAMES:
++        from . import postprocessors
++        return getattr(postprocessors, name)
++    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
++
++
++__all__ = [
++    "Hunyuan3DDiTPipeline",
++    "Hunyuan3DDiTFlowMatchingPipeline",
++    "ImageProcessorV2",
++    "IMAGE_PROCESSORS",
++    "DEFAULT_IMAGEPROCESSOR",
++    *_POSTPROCESSOR_NAMES,
++]

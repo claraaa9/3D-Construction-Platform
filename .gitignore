@@ -1,0 +1,10 @@
+.DS_Store
+node_modules/
+.venv/
+.models/
+external/
+data/mock-api-store.json
+data/platform-api-store.json
+artifacts/
+gradio_cache/
+*.log
