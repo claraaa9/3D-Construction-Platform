@@ -8,3 +8,7 @@ data/platform-api-store.json
 artifacts/
 gradio_cache/
 *.log
+
+# Local collaboration handoff notes
+协作交接.md
+skills/collab-handoff/

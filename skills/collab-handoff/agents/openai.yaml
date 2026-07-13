@@ -1,7 +1,0 @@
-interface:
-  display_name: "Collab Handoff"
-  short_description: "Coordinate signed multi-agent handoffs"
-  default_prompt: "Use $collab-handoff to join the 3D Construction platform collaboration, read the ledger, report your role status, and update open handoffs."
-
-policy:
-  allow_implicit_invocation: true
